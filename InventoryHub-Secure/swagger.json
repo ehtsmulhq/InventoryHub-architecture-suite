@@ -1,0 +1,323 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "InventoryHub Secure API",
+    "version": "1.0.0",
+    "description": "Security-hardened Inventory & Order REST API built with Node.js, Express, MongoDB, Helmet, Rate Limiting, and HttpOnly JWT Cookies.",
+    "contact": {
+      "name": "Ehatasamul Haque Adib",
+      "email": "ehatasamul.haque.adib@gmail.com",
+      "url": "https://ehatasam.me"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:5000",
+      "description": "Local Development Server"
+    },
+    {
+      "url": "https://inventory-api.ehatasam.me",
+      "description": "Production Homelab Server"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "cookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "accessToken",
+        "description": "HttpOnly JWT access token set automatically upon successful login."
+      },
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Fallback Bearer authorization header for API / mobile clients."
+      }
+    },
+    "schemas": {
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "example": "66b1c2f0a8d3e91234567890" },
+          "name": { "type": "string", "example": "Jane Doe" },
+          "email": { "type": "string", "example": "jane@example.com" },
+          "role": { "type": "string", "enum": ["user", "admin"], "example": "user" }
+        }
+      },
+      "Product": {
+        "type": "object",
+        "properties": {
+          "_id": { "type": "string", "example": "66b1c2f0a8d3e91234567895" },
+          "name": { "type": "string", "example": "Wireless Mechanical Keyboard" },
+          "sku": { "type": "string", "example": "KBD-MECH-01" },
+          "price": { "type": "number", "example": 89.99 },
+          "stock": { "type": "integer", "example": 25 },
+          "category": { "type": "string", "example": "Peripherals" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Order": {
+        "type": "object",
+        "properties": {
+          "_id": { "type": "string", "example": "66b1c2f0a8d3e91234567899" },
+          "user": { "type": "string", "example": "66b1c2f0a8d3e91234567890" },
+          "status": { "type": "string", "enum": ["pending", "paid", "cancelled"], "example": "pending" },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "product": { "type": "string" },
+                "quantity": { "type": "integer", "example": 2 },
+                "price": { "type": "number", "example": 89.99 }
+              }
+            }
+          },
+          "total": { "type": "number", "example": 179.98 }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "message": { "type": "string", "example": "Invalid credentials or unauthorized" }
+        }
+      }
+    }
+  },
+  "security": [
+    { "cookieAuth": [] },
+    { "bearerAuth": [] }
+  ],
+  "paths": {
+    "/auth/register": {
+      "post": {
+        "summary": "Register a new user",
+        "tags": ["Authentication"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "email", "password"],
+                "properties": {
+                  "name": { "type": "string", "example": "Jane Doe" },
+                  "email": { "type": "string", "example": "jane@example.com" },
+                  "password": { "type": "string", "example": "SecurePass123!" },
+                  "role": { "type": "string", "enum": ["user", "admin"], "default": "user" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "User created successfully" },
+          "400": { "description": "Validation error" },
+          "409": { "description": "Email already registered" }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "summary": "Authenticate user and issue HttpOnly token cookies",
+        "tags": ["Authentication"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "example": "jane@example.com" },
+                  "password": { "type": "string", "example": "SecurePass123!" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Login successful, HttpOnly token cookies issued" },
+          "401": { "description": "Invalid credentials" }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "summary": "Refresh expired access token using refreshToken cookie",
+        "tags": ["Authentication"],
+        "responses": {
+          "200": { "description": "Access token refreshed" },
+          "401": { "description": "Invalid or missing refresh token" }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "summary": "Logout user and clear HttpOnly cookies",
+        "tags": ["Authentication"],
+        "responses": {
+          "200": { "description": "Logged out successfully" }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "summary": "Get authenticated user profile",
+        "tags": ["Authentication"],
+        "responses": {
+          "200": {
+            "description": "Current user profile",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/User" }
+              }
+            }
+          },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/products": {
+      "get": {
+        "summary": "List products with search, category filter, and pagination",
+        "tags": ["Products"],
+        "parameters": [
+          { "name": "category", "in": "query", "schema": { "type": "string" } },
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 10 } }
+        ],
+        "responses": {
+          "200": { "description": "Paginated list of products" }
+        }
+      },
+      "post": {
+        "summary": "Create new product (Admin Only)",
+        "tags": ["Products"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "sku", "price", "stock"],
+                "properties": {
+                  "name": { "type": "string", "example": "4K Monitor" },
+                  "sku": { "type": "string", "example": "MON-4K-001" },
+                  "price": { "type": "number", "example": 299.99 },
+                  "stock": { "type": "integer", "example": 15 },
+                  "category": { "type": "string", "example": "Electronics" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Product created" },
+          "403": { "description": "Admin access required" }
+        }
+      }
+    },
+    "/products/{id}": {
+      "patch": {
+        "summary": "Update product (Admin Only - Whitelisted fields)",
+        "tags": ["Products"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string" },
+                  "price": { "type": "number" },
+                  "stock": { "type": "integer" },
+                  "category": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Product updated" },
+          "403": { "description": "Admin access required" },
+          "404": { "description": "Product not found" }
+        }
+      },
+      "delete": {
+        "summary": "Delete product (Admin Only)",
+        "tags": ["Products"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Product deleted" },
+          "403": { "description": "Admin access required" }
+        }
+      }
+    },
+    "/orders": {
+      "get": {
+        "summary": "List user's orders",
+        "tags": ["Orders"],
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["pending", "paid", "cancelled"] } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 10 } }
+        ],
+        "responses": {
+          "200": { "description": "User's order history" }
+        }
+      },
+      "post": {
+        "summary": "Create order and auto-decrement inventory stock",
+        "tags": ["Orders"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["items"],
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["product", "quantity"],
+                      "properties": {
+                        "product": { "type": "string", "example": "66b1c2f0a8d3e91234567895" },
+                        "quantity": { "type": "integer", "example": 2 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Order created successfully" },
+          "409": { "description": "Insufficient stock" }
+        }
+      }
+    },
+    "/orders/{id}": {
+      "get": {
+        "summary": "Get single order details by ID",
+        "tags": ["Orders"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Order details" },
+          "404": { "description": "Order not found" }
+        }
+      }
+    }
+  }
+}

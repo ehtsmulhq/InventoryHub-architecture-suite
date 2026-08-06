@@ -1,0 +1,20 @@
+{
+  "name": "inventoryhub-api",
+  "version": "1.0.0",
+  "description": "Inventory and orders REST API with Node.js, Express, MongoDB, JWT auth, role-based access",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.19.2"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  }
+}
